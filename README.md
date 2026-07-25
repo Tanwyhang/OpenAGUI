@@ -1,97 +1,98 @@
 # OpenAGUI
 
-**A lean, standalone agent runtime that operates alongside your application—not inside its frontend.**
+## The sidecar runtime for page-aware, tool-using application agents
 
-OpenAGUI is an independent integration project built on the
-[AG-UI protocol](https://docs.ag-ui.com/). It does not replace or fork AG-UI.
-
-> The packages are source-ready in this repository. Publishing them to npm is
-> a separate release step.
-
-OpenAGUI gives an existing product a secure, tool-using AI agent without
-turning the product frontend into the agent runtime. The application remains
-the application. OpenAGUI runs in parallel as an independently deployable
-service and communicates with any compatible client through the open AG-UI
-protocol.
+Add an agent to an existing product without turning the frontend into an agent
+framework. OpenAGUI runs alongside the application as an independent runtime,
+receives only the page context you permit, executes server-authorized tools and
+streams every interaction through AG-UI.
 
 ```text
-┌─────────────────────┐        AG-UI         ┌─────────────────────┐
-│ Application         │ ◀──────────────────▶ │ OpenAGUI runtime    │
-│                     │   typed event stream │                     │
-│ Web, mobile, React  │                      │ Models, tools,      │
-│ or another client   │                      │ policy, approvals   │
-└─────────────────────┘                      └──────────┬──────────┘
-                                                       │
-                                            ┌──────────▼──────────┐
-                                            │ Application APIs    │
-                                            │ and domain services │
-                                            └─────────────────────┘
+┌──────────────────────────┐       AG-UI       ┌──────────────────────────┐
+│ Your application         │ ◀───────────────▶ │ OpenAGUI sidecar         │
+│                          │  events + context │                          │
+│ Web, mobile, Next.js or  │                  │ AI SDK 7 agent loop      │
+│ any AG-UI client         │                  │ policy + approvals       │
+└──────────────────────────┘                  └────────────┬─────────────┘
+                                                         │ authorized tools
+                                            ┌────────────▼─────────────┐
+                                            │ Your APIs and services   │
+                                            └──────────────────────────┘
 ```
 
-## Why this boundary matters
+The application stays the application. The agent becomes a separately
+deployable, replaceable and auditable capability.
 
-- **Parallel:** deploy the agent beside the app or mount it behind one thin
-  server route.
-- **Decoupled:** core packages do not import Next.js, React, Supabase, an auth
-  provider, or a design system.
-- **Backend-controlled:** model credentials, authorization and tool execution
-  never move into the browser.
-- **Replaceable:** upgrade, move or disable the runtime without restructuring
-  the application.
-- **Lean:** the repository contains the runtime boundary and small adapters,
-  not a copied product codebase.
+## What is different
 
-## Packages
+### 1. Agent-as-a-sidecar
 
-| Package | Responsibility |
-| --- | --- |
-| `@openagui/core` | Thin policy layer over Vercel AI SDK 7 agents and tools |
-| `@openagui/ag-ui` | Small bridge using official AG-UI types and encoders |
-| `@openagui/server` | Framework-agnostic Web `Request → Response` handler |
-| `@openagui/next` | Thin Next.js App Router adapter |
-| `@openagui/react` | Optional headless React hook |
+Agent execution does not live in a React component or depend on the frontend
+codebase. Run OpenAGUI as its own service, or mount the same boundary behind
+one thin server route while the product is small. Move it later without
+changing the client protocol.
 
-The Next.js and React packages are adapters. They are not dependencies of the
-runtime. Vercel AI SDK 7 owns the model loop, tool execution, approval
-mechanics, timeouts and provider integration. AG-UI owns the public event
-protocol, validation, encoding and client state. OpenAGUI does not replace
-either project.
+### 2. Controlled page awareness
 
-## Fresh page context
+OpenAGUI captures fresh visible-page text immediately before a run. Private
+regions, form controls, hidden content and the agent UI are excluded. The
+server validates, limits and injects the result as untrusted reference data,
+never as authentication or authority.
 
-The optional browser capture reads only visible text immediately before each
-run. The server validates and clamps it, then injects it as untrusted reference
-data—not as authority or instructions.
+### 3. A reliable action harness
 
-```tsx
-const { send, status } = useOpenAGUI({
-  endpoint: "/api/agent",
-  pageContext: true,
-  forwardedProps: () => ({ workspaceId: getActiveWorkspaceId() }),
-});
+The harness closes the gap between “the model produced a tool call” and “the
+application can safely trust the outcome”:
+
+- tool schemas remain private protocol data;
+- application facts come from read tools instead of model invention;
+- per-step routing exposes only the relevant tools;
+- success can be claimed only after a current-run tool result;
+- writes and external calls use signed human approvals;
+- denied actions are not silently retried;
+- client runs and multi-tool approvals are serialized.
+
+### 4. Standards-native, intentionally thin
+
+OpenAGUI does not invent another model loop or wire protocol. Vercel AI SDK 7
+owns agents, tool execution, schemas, step control and signed approvals. AG-UI
+owns events, encoding and client state. OpenAGUI supplies the missing
+application boundary: context policy, authorization, tool risk and small
+framework adapters.
+
+## One request, end to end
+
+```text
+user request
+    │
+    ├─ client captures permitted visible context
+    │
+    ├─ AG-UI sends the run to OpenAGUI
+    │
+    ├─ server authenticates actor + tenant
+    │
+    ├─ harness selects the relevant tools
+    │
+    ├─ AI SDK 7 runs the tool loop
+    │     ├─ read → authorize → execute
+    │     └─ write/external → signed approval → re-authorize → execute
+    │
+    └─ AG-UI streams text, tool state, results and interrupts
 ```
 
-Mark the agent UI with `data-openagui-root` and sensitive application regions
-with `data-openagui-private` so they are never captured.
+The browser can suggest context. It cannot grant permissions, choose a tenant
+or execute a privileged action.
 
-## Reliable tool harness
+## Quick start
 
-OpenAGUI adds application-safe defaults around AI SDK 7:
-
-- native tool calls instead of narrated schemas or JSON;
-- current-run tool results as the authority for completed actions;
-- no automatic retry after a denied tool;
-- per-step `routeTools` for smaller, more reliable tool menus;
-- serialized client runs and batched AG-UI approvals.
-
-The underlying loop, strict schemas, `prepareStep`, tool execution and signed
-approval validation still come from Vercel AI SDK 7.
-
-## Runtime
+Define application-owned context and tools in the runtime:
 
 ```ts
 import { createAgent, defineTool } from "@openagui/core";
 import { createOpenAGUIHandler } from "@openagui/server";
+
+const approvalSecret = process.env.OPENAGUI_APPROVAL_SECRET;
+if (!approvalSecret) throw new Error("OPENAGUI_APPROVAL_SECRET is required");
 
 const agent = createAgent({
   model: () => getLanguageModel(),
@@ -99,15 +100,29 @@ const agent = createAgent({
     `You are the operations assistant for tenant ${tenantId}.`,
   tools: [
     defineTool({
-      name: "customers.search",
+      name: "customers_search",
       description: "Search customers in the current tenant.",
       inputSchema: customerSearchSchema,
       risk: "read",
-      authorize: ({ context }) => context.actor.permissions.includes("customers.read"),
+      strict: true,
+      authorize: ({ context }) =>
+        context.actor.permissions.includes("customers.read"),
       execute: ({ input, context }) =>
         context.services.customers.search(context.tenantId, input),
     }),
+    defineTool({
+      name: "customers_update",
+      description: "Update a customer after user approval.",
+      inputSchema: customerUpdateSchema,
+      risk: "write",
+      strict: true,
+      authorize: ({ context }) =>
+        context.actor.permissions.includes("customers.write"),
+      execute: ({ input, context }) =>
+        context.services.customers.update(context.tenantId, input),
+    }),
   ],
+  approvalSecret,
 });
 
 export const handleAgentRequest = createOpenAGUIHandler(agent, {
@@ -115,10 +130,82 @@ export const handleAgentRequest = createOpenAGUIHandler(agent, {
 });
 ```
 
-`model` is lazy so importing a route during a framework build does not require
-runtime environment variables.
+Connect a page-aware client:
 
-## Next.js
+```tsx
+import { useOpenAGUI } from "@openagui/react";
+
+function AgentPanel() {
+  const agent = useOpenAGUI({
+    endpoint: "/api/agent",
+    pageContext: true,
+    forwardedProps: () => ({
+      workspaceId: getActiveWorkspaceId(),
+    }),
+  });
+
+  // Render agent.messages, agent.toolCalls and agent.interrupts
+  // with your own interface or AG-UI-compatible components.
+  return <YourAgentUI agent={agent} />;
+}
+```
+
+Mark boundaries explicitly:
+
+```tsx
+<main>
+  <section>Context the agent may see</section>
+  <section data-openagui-private>Sensitive content</section>
+  <aside data-openagui-root>{/* agent interface */}</aside>
+</main>
+```
+
+The model and tool credentials remain on the server.
+
+## Route large tool registries
+
+Applications with many tools can choose the relevant subset before every AI
+SDK step:
+
+```ts
+const agent = createAgent({
+  // model, instructions and tools...
+  routeTools: ({ messages, availableTools, stepNumber }) => {
+    const recent = JSON.stringify(messages.slice(-8)).toLowerCase();
+    const activeTools = recent.includes("campaign")
+      ? availableTools.filter((name) => name.startsWith("campaign_"))
+      : availableTools.filter((name) => name.startsWith("workspace_"));
+
+    return {
+      activeTools,
+      ...(stepNumber === 0 && recent.includes("launch it")
+        ? {
+            toolChoice: {
+              type: "tool",
+              toolName: "campaign_launch",
+            },
+          }
+        : {}),
+    };
+  },
+});
+```
+
+OpenAGUI validates routed tool names and hands the selection to AI SDK 7
+`prepareStep` and `activeTools`. Product-specific routing stays in the host
+application.
+
+## Deploy it your way
+
+### Independent service
+
+```text
+frontend ──AG-UI──▶ OpenAGUI service ──tools──▶ application API
+```
+
+The cleanest boundary: deploy, scale and roll back the agent independently.
+
+### Thin Next.js route
 
 ```ts
 // app/api/agent/route.ts
@@ -131,21 +218,42 @@ export const POST = createNextHandler(agent, {
 });
 ```
 
-The same `agent` can instead be hosted as a standalone Node service. The
-frontend only knows the endpoint.
+This shares a deployment without coupling agent execution to the frontend.
 
-## Status
+## Packages
 
-OpenAGUI is an early extraction of a production architecture. Version `0.2`
-adds fresh page context, reliable run coordination and generic tool-routing
-hooks while preserving the smallest useful boundary. Product-specific tools,
-branded widgets, database schemas and connector marketplaces do not belong in
-the core repository.
+| Package | Responsibility |
+| --- | --- |
+| `@openagui/core` | Host policy over AI SDK 7 agents and tools |
+| `@openagui/ag-ui` | AI SDK 7 to AG-UI event bridge |
+| `@openagui/server` | Framework-agnostic Web `Request → Response` handler |
+| `@openagui/next` | Thin Next.js App Router adapter |
+| `@openagui/react` | Optional headless React harness and page capture |
 
-Read [Architecture](./docs/architecture.md),
-[Page context](./docs/page-context.md),
-[Tool harness](./docs/tool-harness.md),
-[Security](./docs/security.md), and [Design principles](./docs/principles.md).
+The core package does not import Next.js, React, Supabase, an authentication
+provider, a database client or a design system.
+
+## Project status
+
+OpenAGUI `0.2` is a source-ready extraction of an architecture operating in a
+production application. npm publication is a separate release step.
+
+OpenAGUI is an independent integration project built on the
+[AG-UI protocol](https://docs.ag-ui.com/) and
+[Vercel AI SDK](https://ai-sdk.dev/). It does not replace or fork either
+project.
+
+Product-specific tools, branded widgets, database schemas and connector
+marketplaces intentionally remain outside the core repository.
+
+## Documentation
+
+- [Architecture](./docs/architecture.md)
+- [Page context](./docs/page-context.md)
+- [Tool harness](./docs/tool-harness.md)
+- [Security model](./docs/security.md)
+- [Design principles](./docs/principles.md)
+- [Changelog](./CHANGELOG.md)
 
 ## Development
 
