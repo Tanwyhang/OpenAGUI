@@ -63,4 +63,19 @@ describe("AG-UI message bridge", () => {
       content: [{ approved: true, type: "tool-approval-response" }],
     });
   });
+
+  it("bounds conversation history without breaking recent messages", () => {
+    const messages: Message[] = Array.from({ length: 60 }, (_, index) => ({
+      id: `u${index}`,
+      role: "user",
+      content: `Message ${index}`,
+    }));
+
+    const modelMessages = toModelMessages(messages, { maxMessages: 12 });
+    expect(modelMessages).toHaveLength(12);
+    expect(modelMessages[0]).toMatchObject({
+      role: "user",
+      content: "Message 48",
+    });
+  });
 });

@@ -90,6 +90,9 @@ importers:
       '@ag-ui/core':
         specifier: ^0.0.57
         version: 0.0.57
+      '@openagui/core':
+        specifier: workspace:*
+        version: link:../core
       react:
         specifier: '>=18'
         version: 19.2.8

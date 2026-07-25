@@ -57,6 +57,36 @@ mechanics, timeouts and provider integration. AG-UI owns the public event
 protocol, validation, encoding and client state. OpenAGUI does not replace
 either project.
 
+## Fresh page context
+
+The optional browser capture reads only visible text immediately before each
+run. The server validates and clamps it, then injects it as untrusted reference
+data—not as authority or instructions.
+
+```tsx
+const { send, status } = useOpenAGUI({
+  endpoint: "/api/agent",
+  pageContext: true,
+  forwardedProps: () => ({ workspaceId: getActiveWorkspaceId() }),
+});
+```
+
+Mark the agent UI with `data-openagui-root` and sensitive application regions
+with `data-openagui-private` so they are never captured.
+
+## Reliable tool harness
+
+OpenAGUI adds application-safe defaults around AI SDK 7:
+
+- native tool calls instead of narrated schemas or JSON;
+- current-run tool results as the authority for completed actions;
+- no automatic retry after a denied tool;
+- per-step `routeTools` for smaller, more reliable tool menus;
+- serialized client runs and batched AG-UI approvals.
+
+The underlying loop, strict schemas, `prepareStep`, tool execution and signed
+approval validation still come from Vercel AI SDK 7.
+
 ## Runtime
 
 ```ts
@@ -106,13 +136,15 @@ frontend only knows the endpoint.
 
 ## Status
 
-OpenAGUI is an early extraction of a production architecture. Version `0.1`
-focuses deliberately on the smallest useful boundary: core execution, AG-UI
-streaming, approval-safe tools and thin adapters. Product-specific tools,
+OpenAGUI is an early extraction of a production architecture. Version `0.2`
+adds fresh page context, reliable run coordination and generic tool-routing
+hooks while preserving the smallest useful boundary. Product-specific tools,
 branded widgets, database schemas and connector marketplaces do not belong in
 the core repository.
 
 Read [Architecture](./docs/architecture.md),
+[Page context](./docs/page-context.md),
+[Tool harness](./docs/tool-harness.md),
 [Security](./docs/security.md), and [Design principles](./docs/principles.md).
 
 ## Development

@@ -17,12 +17,20 @@ export type ApprovalMetadata = {
 
 export function toModelMessages(
   messages: readonly AGUIMessage[],
-  options?: { excludeToolCallIds?: ReadonlySet<string> },
+  options?: {
+    excludeToolCallIds?: ReadonlySet<string>;
+    maxMessages?: number;
+  },
 ) {
   const toolNames = new Map<string, string>();
   const output: ModelMessage[] = [];
+  const maxMessages = options?.maxMessages;
+  const boundedMessages =
+    typeof maxMessages === "number" && Number.isFinite(maxMessages)
+      ? messages.slice(-Math.max(1, Math.floor(maxMessages)))
+      : messages;
 
-  for (const message of messages) {
+  for (const message of boundedMessages) {
     if (message.role === "user") {
       const text =
         typeof message.content === "string"

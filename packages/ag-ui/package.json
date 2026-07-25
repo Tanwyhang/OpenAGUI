@@ -1,6 +1,6 @@
 {
   "name": "@openagui/ag-ui",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Minimal Vercel AI SDK 7 to AG-UI protocol bridge.",
   "license": "MIT",
   "type": "module",

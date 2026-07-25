@@ -15,6 +15,7 @@ import type {
   AgentContext,
   OpenAGUIAgent,
 } from "@openagui/core";
+import { parsePageContext } from "@openagui/core";
 
 export type ResolveContext<TContext extends AgentContext> = (
   request: Request,
@@ -22,6 +23,11 @@ export type ResolveContext<TContext extends AgentContext> = (
 ) => TContext | PromiseLike<TContext>;
 
 export type OpenAGUIHandlerOptions<TContext extends AgentContext> = {
+  maxMessages?: number;
+  pageContext?: false | {
+    forwardedProp?: string;
+    maxChars?: number;
+  };
   resolveContext: ResolveContext<TContext>;
 };
 
@@ -72,10 +78,28 @@ export function createOpenAGUIHandler<TContext extends AgentContext>(
           const messages = [
             ...toModelMessages(input.messages, {
               excludeToolCallIds: approvalToolCallIds(input.resume),
+              maxMessages: options.maxMessages ?? 50,
             }),
             ...resumedMessages,
           ];
-          const prepared = await agent.prepare(context);
+          const forwardedProps = isRecord(input.forwardedProps)
+            ? input.forwardedProps
+            : {};
+          const pageContextOptions =
+            options.pageContext === false ? undefined : options.pageContext;
+          const pageContext =
+            options.pageContext === false
+              ? undefined
+              : parsePageContext(
+                  forwardedProps[
+                    pageContextOptions?.forwardedProp ?? "pageContext"
+                  ],
+                  pageContextOptions?.maxChars,
+                );
+          const prepared = await agent.prepare(context, {
+            forwardedProps,
+            pageContext,
+          });
           const result = await prepared.stream(messages, request.signal);
           const interrupts = await bridgeAIStream({
             agent,
@@ -125,4 +149,8 @@ function errorMessage(error: unknown) {
 
 function statusFromError(error: unknown) {
   return error instanceof OpenAGUIAuthError ? error.status : 500;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

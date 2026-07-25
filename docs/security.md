@@ -33,6 +33,16 @@ credentials or secret tool results in approval payloads.
 - Return intentional result shapes rather than raw database rows.
 - Audit tool request, approval and execution outcomes.
 
+## Page context
+
+Page context is untrusted browser input. The built-in parser enforces a size
+limit, normalizes single-line metadata and wraps visible text in a clearly
+marked data boundary. The default capture omits form controls, hidden content,
+the agent interface and elements under `data-openagui-private`.
+
+Do not place authentication state, credentials or private records in page
+context. Server-side tool authorization must never depend on it.
+
 ## Remote connectors
 
 Remote MCP and OpenAPI connectors are intentionally outside the `0.1` core.

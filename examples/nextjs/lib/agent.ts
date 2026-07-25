@@ -19,6 +19,7 @@ export function getAgent() {
         inputSchema: z.object({}),
         name: "workspace_status",
         risk: "read",
+        strict: true,
       }),
     ],
   });

@@ -1,6 +1,6 @@
 {
   "name": "@openagui/next",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Thin Next.js App Router adapter for OpenAGUI.",
   "license": "MIT",
   "type": "module",

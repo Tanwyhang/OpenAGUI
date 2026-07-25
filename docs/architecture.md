@@ -53,15 +53,31 @@ The core package has no knowledge of:
 ## Request lifecycle
 
 1. A client sends a standard AG-UI `RunAgentInput`.
-2. The server adapter authenticates the request and constructs an
-   application-owned context.
-3. OpenAGUI maps host policy to a Vercel AI SDK 7 `ToolLoopAgent`.
-4. AI SDK runs the model loop, schemas, tools, timeouts and approvals.
-5. The small bridge maps AI SDK stream parts to official AG-UI events.
-6. AG-UI encodes and streams those events to its standard clients.
+2. If enabled, the client captures fresh visible-page text and sends it through
+   AG-UI `forwardedProps`.
+3. The server adapter authenticates the request, constructs an
+   application-owned context and validates the untrusted page context.
+4. OpenAGUI maps host policy and optional per-step tool routing to a Vercel AI
+   SDK 7 `ToolLoopAgent`.
+5. AI SDK runs the model loop, schemas, tools, timeouts and approvals.
+6. The small bridge maps AI SDK stream parts to official AG-UI events.
+7. AG-UI encodes and streams those events to its standard clients.
 
 OpenAGUI deliberately does not implement its own model abstraction, tool loop,
 event format, SSE codec or browser-side agent state.
+
+## Context channels
+
+OpenAGUI keeps three kinds of context separate:
+
+| Context | Source | Authority |
+| --- | --- | --- |
+| Authentication and tenant | Server session | Security boundary |
+| Agent runtime context | Host application | Tool authorization and services |
+| Page context | Browser-visible text | Untrusted model reference only |
+
+Page context can help explain the current screen, but it cannot select a
+tenant, grant a permission or authorize a tool.
 
 ## Host-owned context
 

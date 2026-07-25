@@ -2,12 +2,26 @@ import {
   ToolLoopAgent,
   stepCountIs,
   tool,
+  type ToolChoice,
   type FlexibleSchema,
   type LanguageModel,
   type ModelMessage,
   type StreamTextResult,
   type ToolSet,
 } from "ai";
+
+import {
+  pageContextInstructions,
+  type AgentRunContext,
+} from "./page-context.js";
+
+export {
+  DEFAULT_PAGE_CONTEXT_MAX_CHARS,
+  pageContextInstructions,
+  parsePageContext,
+  type AgentRunContext,
+  type PageContext,
+} from "./page-context.js";
 
 export type ToolRisk = "read" | "write" | "external";
 
@@ -100,18 +114,51 @@ export function defineTool<
 
 export type AgentInstructions<TContext extends AgentContext> =
   | string
-  | ((context: TContext) => string | PromiseLike<string>);
+  | ((
+      context: TContext,
+      runContext: AgentRunContext,
+    ) => string | PromiseLike<string>);
 
 export type AgentModel =
   | LanguageModel
   | (() => LanguageModel | PromiseLike<LanguageModel>);
 
+export type AgentToolRoute = {
+  activeTools?: readonly string[];
+  toolChoice?:
+    | "auto"
+    | "none"
+    | "required"
+    | { type: "tool"; toolName: string };
+};
+
+export type AgentToolRoutingInput<TContext extends AgentContext> = {
+  availableTools: readonly string[];
+  context: TContext;
+  messages: readonly ModelMessage[];
+  runContext: AgentRunContext;
+  stepNumber: number;
+};
+
+export type AgentToolRouter<TContext extends AgentContext> = (
+  input: AgentToolRoutingInput<TContext>,
+) => AgentToolRoute | undefined | PromiseLike<AgentToolRoute | undefined>;
+
+export const DEFAULT_AGENT_HARNESS_INSTRUCTIONS = [
+  "Tool definitions and schemas are private protocol data. Never quote, print, serialize, or narrate tool-call JSON; invoke tools through native tool calls.",
+  "Use a relevant read tool immediately when application facts are required. Never invent records, metrics, state, or tool outcomes.",
+  "A tool result is the sole authority for whether an operation happened. Never claim an action completed unless a matching result from the current run confirms success.",
+  "If a tool execution is denied, do not retry it unless the user asks again.",
+].join("\n");
+
 export type CreateAgentOptions<TContext extends AgentContext> = {
   approvalSecret?: string | Uint8Array;
+  harnessInstructions?: string | false;
   id?: string;
   instructions: AgentInstructions<TContext>;
   maxSteps?: number;
   model: AgentModel;
+  routeTools?: AgentToolRouter<TContext>;
   timeout?: number;
   tools?: readonly AgentTool<TContext>[];
 };
@@ -152,15 +199,28 @@ export class OpenAGUIAgent<TContext extends AgentContext> {
     return this.tools.find((candidate) => candidate.name === name);
   }
 
-  async prepare(context: TContext): Promise<PreparedAgent<TContext>> {
+  async prepare(
+    context: TContext,
+    runContext: AgentRunContext = { forwardedProps: {} },
+  ): Promise<PreparedAgent<TContext>> {
     const model =
       typeof this.options.model === "function"
         ? await this.options.model()
         : this.options.model;
-    const instructions =
+    const applicationInstructions =
       typeof this.options.instructions === "function"
-        ? await this.options.instructions(context)
+        ? await this.options.instructions(context, runContext)
         : this.options.instructions;
+    const instructions = [
+      this.options.harnessInstructions === false
+        ? undefined
+        : this.options.harnessInstructions ??
+          DEFAULT_AGENT_HARNESS_INSTRUCTIONS,
+      applicationInstructions,
+      pageContextInstructions(runContext.pageContext),
+    ]
+      .filter((value): value is string => Boolean(value))
+      .join("\n\n");
 
     const aiTools: ToolSet = Object.fromEntries(
       this.tools.map((definition) => [
@@ -198,6 +258,20 @@ export class OpenAGUIAgent<TContext extends AgentContext> {
       model,
       runtimeContext: context,
       stopWhen: stepCountIs(this.options.maxSteps ?? 12),
+      ...(this.options.routeTools
+        ? {
+            prepareStep: async ({ messages, stepNumber }) => {
+              const route = await this.options.routeTools?.({
+                availableTools: this.tools.map(({ name }) => name),
+                context,
+                messages,
+                runContext,
+                stepNumber,
+              });
+              return normalizeToolRoute(route, this.tools);
+            },
+          }
+        : {}),
       toolApproval: async ({ toolCall }) => {
         const definition = this.getTool(toolCall.toolName);
         if (!definition) {
@@ -255,4 +329,46 @@ function findDuplicate(values: readonly string[]) {
     seen.add(value);
     return false;
   });
+}
+
+function normalizeToolRoute<TContext extends AgentContext>(
+  route: AgentToolRoute | undefined,
+  tools: readonly AgentTool<TContext>[],
+) {
+  if (!route) return undefined;
+
+  const available = new Set(tools.map(({ name }) => name));
+  const activeTools = route.activeTools
+    ? [...new Set(route.activeTools)]
+    : undefined;
+  for (const name of activeTools ?? []) {
+    if (!available.has(name)) {
+      throw new Error(`Tool router selected unknown tool: ${name}`);
+    }
+  }
+
+  if (
+    typeof route.toolChoice === "object" &&
+    !available.has(route.toolChoice.toolName)
+  ) {
+    throw new Error(
+      `Tool router forced unknown tool: ${route.toolChoice.toolName}`,
+    );
+  }
+  if (
+    typeof route.toolChoice === "object" &&
+    activeTools &&
+    !activeTools.includes(route.toolChoice.toolName)
+  ) {
+    throw new Error(
+      `Forced tool is not active: ${route.toolChoice.toolName}`,
+    );
+  }
+
+  return {
+    ...(activeTools ? { activeTools } : {}),
+    ...(route.toolChoice
+      ? { toolChoice: route.toolChoice as ToolChoice<ToolSet> }
+      : {}),
+  };
 }

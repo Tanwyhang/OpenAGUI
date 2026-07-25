@@ -1,6 +1,6 @@
 {
   "name": "@openagui/react",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Headless React hook for OpenAGUI agents.",
   "license": "MIT",
   "type": "module",
@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@ag-ui/client": "^0.0.57",
-    "@ag-ui/core": "^0.0.57"
+    "@ag-ui/core": "^0.0.57",
+    "@openagui/core": "workspace:*"
   }
 }

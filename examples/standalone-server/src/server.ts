@@ -30,6 +30,7 @@ const agent = createAgent<ExampleContext>({
       inputSchema: z.object({ message: z.string() }),
       name: "echo",
       risk: "read",
+      strict: true,
     }),
     defineTool({
       authorize: ({ context }) =>
@@ -42,6 +43,7 @@ const agent = createAgent<ExampleContext>({
       inputSchema: z.object({ note: z.string().min(1) }),
       name: "save_note",
       risk: "write",
+      strict: true,
     }),
   ],
 });
