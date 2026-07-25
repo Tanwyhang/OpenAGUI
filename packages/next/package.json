@@ -1,0 +1,23 @@
+{
+  "name": "@openagui/next",
+  "version": "0.1.0",
+  "description": "Thin Next.js App Router adapter for OpenAGUI.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "files": ["dist"],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@openagui/server": "workspace:*"
+  }
+}

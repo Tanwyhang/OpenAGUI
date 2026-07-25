@@ -1,0 +1,26 @@
+{
+  "name": "@openagui/ag-ui",
+  "version": "0.1.0",
+  "description": "Minimal Vercel AI SDK 7 to AG-UI protocol bridge.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "files": ["dist"],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@ag-ui/core": "^0.0.57",
+    "@ag-ui/encoder": "^0.0.57",
+    "@openagui/core": "workspace:*",
+    "ai": "^7.0.37"
+  }
+}

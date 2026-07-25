@@ -1,0 +1,11 @@
+{
+  "files": [],
+  "references": [
+    { "path": "./packages/core" },
+    { "path": "./packages/ag-ui" },
+    { "path": "./packages/server" },
+    { "path": "./packages/next" },
+    { "path": "./packages/react" },
+    { "path": "./examples/standalone-server" }
+  ]
+}
